@@ -1,0 +1,8 @@
+{
+  "name": "Competitive Coders",
+  "description": "Learn. Practice. Compete. Grow. A competitive programming and developer education platform.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

@@ -1,0 +1,27 @@
+# Phase 2 Local Infrastructure Blueprint
+# Enables PostgreSQL, Redis (BullMQ cache/queue), and Judge0-compatible worker setup.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: cc_postgres
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres_dev_only
+      POSTGRES_DB: competitive_coders
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7-alpine
+    container_name: cc_redis
+    ports:
+      - "6379:6379"
+    volumes:
+      - redisdata:/data
+
+volumes:
+  pgdata:
+  redisdata:

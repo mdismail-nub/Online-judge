@@ -1,0 +1,267 @@
+// Phase 2 Database Schema — PostgreSQL + Prisma ORM
+// Uses UUID primary keys and UTC TIMESTAMPTZ timestamps consistently.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum RoleName {
+  STUDENT
+  INSTRUCTOR
+  PROBLEM_SETTER
+  CONTEST_ORGANIZER
+  MODERATOR
+  ADMIN
+}
+
+enum Difficulty {
+  EASY
+  MEDIUM
+  HARD
+}
+
+enum Verdict {
+  PENDING
+  IN_QUEUE
+  COMPILING
+  RUNNING
+  ACCEPTED
+  WRONG_ANSWER
+  TIME_LIMIT_EXCEEDED
+  MEMORY_LIMIT_EXCEEDED
+  RUNTIME_ERROR
+  COMPILATION_ERROR
+  INTERNAL_ERROR
+}
+
+enum ContestStatus {
+  UPCOMING
+  RUNNING
+  ENDED
+}
+
+model User {
+  id              String    @id @default(uuid()) @db.Uuid
+  username        String    @unique @db.VarChar(32)
+  email           String    @unique @db.VarChar(255)
+  passwordHash    String
+  fullName        String    @db.VarChar(120)
+  avatarUrl       String?   @db.VarChar(512)
+  bio             String?   @db.Text
+  country         String?   @db.VarChar(80)
+  university      String?   @db.VarChar(160)
+  rating          Int       @default(1200)
+  maxRating       Int       @default(1200)
+  createdAt       DateTime  @default(now()) @db.Timestamptz(6)
+  updatedAt       DateTime  @updatedAt @db.Timestamptz(6)
+  emailVerifiedAt DateTime? @db.Timestamptz(6)
+  isActive        Boolean   @default(true)
+
+  roles               UserRole[]
+  sessions            UserSession[]
+  settings            UserSettings?
+  passwordResetTokens PasswordResetToken[]
+
+  submissions   Submission[]
+  registrations ContestRegistration[]
+  ratingHistory RatingSnapshot[]
+  memberships   OrganizationMember[]
+
+  @@index([isActive])
+  @@index([createdAt])
+}
+
+model UserRole {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  role      RoleName
+  grantedAt DateTime @default(now()) @db.Timestamptz(6)
+  grantedBy String?  @db.Uuid
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, role])
+  @@index([role])
+}
+
+model UserSession {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @db.Uuid
+  tokenHash  String    @unique @db.VarChar(128)
+  expiresAt  DateTime  @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @db.Timestamptz(6)
+  lastSeenAt DateTime  @default(now()) @db.Timestamptz(6)
+  revokedAt  DateTime? @db.Timestamptz(6)
+  userAgent  String?   @db.VarChar(512)
+  ipAddress  String?   @db.VarChar(64)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model UserSettings {
+  id                           String   @id @default(uuid()) @db.Uuid
+  userId                       String   @unique @db.Uuid
+  preferredLanguage            String   @default("en") @db.VarChar(8)
+  editorTheme                  String   @default("vs") @db.VarChar(24)
+  editorFontSize               Int      @default(14)
+  preferredProgrammingLanguage String   @default("cpp17") @db.VarChar(24)
+  emailContestReminders        Boolean  @default(true)
+  emailProductUpdates          Boolean  @default(false)
+  createdAt                    DateTime @default(now()) @db.Timestamptz(6)
+  updatedAt                    DateTime @updatedAt @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model PasswordResetToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  userId    String    @db.Uuid
+  tokenHash String    @unique @db.VarChar(128)
+  expiresAt DateTime  @db.Timestamptz(6)
+  usedAt    DateTime? @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+}
+
+model Problem {
+  id            String     @id @default(uuid()) @db.Uuid
+  code          String     @unique
+  title         String
+  slug          String     @unique
+  difficulty    Difficulty
+  statement     String
+  inputSpec     String
+  outputSpec    String
+  constraints   String
+  timeLimitMs   Int        @default(1000)
+  memoryLimitMb Int        @default(256)
+  topics        String[]
+  isPublished   Boolean    @default(false)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(6)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(6)
+
+  testCases       TestCase[]
+  submissions     Submission[]
+  contestProblems ContestProblem[]
+}
+
+model TestCase {
+  id         String  @id @default(uuid()) @db.Uuid
+  problemId  String  @db.Uuid
+  input      String
+  output     String
+  isSample   Boolean @default(false)
+  orderIndex Int
+
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+}
+
+model Submission {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  problemId  String   @db.Uuid
+  contestId  String?  @db.Uuid
+  languageId Int
+  sourceCode String
+  verdict    Verdict  @default(PENDING)
+  runtimeMs  Int?
+  memoryKb   Int?
+  judgeToken String?
+  createdAt  DateTime @default(now()) @db.Timestamptz(6)
+
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  problem Problem  @relation(fields: [problemId], references: [id], onDelete: Cascade)
+  contest Contest? @relation(fields: [contestId], references: [id], onDelete: SetNull)
+}
+
+model Contest {
+  id          String        @id @default(uuid()) @db.Uuid
+  slug        String        @unique
+  title       String
+  description String
+  rules       String
+  startTime   DateTime      @db.Timestamptz(6)
+  endTime     DateTime      @db.Timestamptz(6)
+  isRated     Boolean       @default(true)
+  status      ContestStatus @default(UPCOMING)
+  createdAt   DateTime      @default(now()) @db.Timestamptz(6)
+  updatedAt   DateTime      @updatedAt @db.Timestamptz(6)
+
+  problems      ContestProblem[]
+  registrations ContestRegistration[]
+  submissions   Submission[]
+}
+
+model ContestProblem {
+  id         String @id @default(uuid()) @db.Uuid
+  contestId  String @db.Uuid
+  problemId  String @db.Uuid
+  label      String
+  points     Int    @default(100)
+  orderIndex Int
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  problem Problem @relation(fields: [problemId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, problemId])
+}
+
+model ContestRegistration {
+  id           String   @id @default(uuid()) @db.Uuid
+  contestId    String   @db.Uuid
+  userId       String   @db.Uuid
+  registeredAt DateTime @default(now()) @db.Timestamptz(6)
+
+  contest Contest @relation(fields: [contestId], references: [id], onDelete: Cascade)
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([contestId, userId])
+}
+
+model RatingSnapshot {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  contestId  String   @db.Uuid
+  oldRating  Int
+  newRating  Int
+  recordedAt DateTime @default(now()) @db.Timestamptz(6)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model Organization {
+  id          String   @id @default(uuid()) @db.Uuid
+  slug        String   @unique
+  name        String
+  type        String
+  country     String
+  description String
+  createdAt   DateTime @default(now()) @db.Timestamptz(6)
+
+  members OrganizationMember[]
+}
+
+model OrganizationMember {
+  id             String   @id @default(uuid()) @db.Uuid
+  organizationId String   @db.Uuid
+  userId         String   @db.Uuid
+  role           String   @default("MEMBER")
+  joinedAt       DateTime @default(now()) @db.Timestamptz(6)
+
+  organization Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  user         User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+}
